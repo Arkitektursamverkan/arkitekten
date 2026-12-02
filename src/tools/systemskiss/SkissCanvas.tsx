@@ -8,7 +8,9 @@
  *
  * GESTERNA följer de andra ritytorna (render/canvas-gester.ts): Ctrl-klick
  * markerar flera, mitten- och högerknappen panorerar. Här panorerar också ett
- * vänsterdrag på tom yta – skissen har ingen markeringsram.
+ * vänsterdrag på tom yta – skissen har ingen markeringsram. Skift + drag
+ * rätar upp: rutan släpper rutnätet och fäster där en koppling blir rak
+ * (`rata.ts`).
  *
  * Varje dragning har vakter (invariant 6): den börjar i `pointerdown` med rätt
  * knapp, följs bara medan knappen hålls, och nollas i `pointerup`.
@@ -34,6 +36,7 @@ import {
 import { pointsToPath, type Point, type Rect } from "@/tools/flowchart/layout/edge-router";
 import { PAN_BUTTONS, SELECTION_KEY } from "@/tools/flowchart/render/canvas-gester";
 import { säkerSvg } from "@/render/saker-svg";
+import { rakFlytt } from "./rata";
 import { SKISS_TECKENSNITT, skissGeometri, skissInnehåll, träffISkiss } from "./skiss-svg";
 
 export interface SkissCanvasHandtag {
@@ -73,7 +76,7 @@ interface Vy {
 
 type Drag =
   | { typ: "pan"; knapp: number; sx: number; sy: number; vy: Vy }
-  | { typ: "flytta"; start: Point; utgång: Systemskiss; ids: Set<string>; nyckel: string }
+  | { typ: "flytta"; start: Point; utgång: Systemskiss; visad: Systemskiss; ids: Set<string>; nyckel: string }
   | { typ: "storlek"; start: Point; utgång: Systemskiss; id: string; b: number; h: number; nyckel: string }
   | { typ: "koppla"; från: string };
 
@@ -225,6 +228,7 @@ export const SkissCanvas = forwardRef<SkissCanvasHandtag, SkissCanvasProps>(func
       typ: "flytta",
       start: p,
       utgång: skiss,
+      visad,
       ids: medföljande(skiss, val),
       nyckel: `flytta-${++dragNr}`,
     };
@@ -244,7 +248,11 @@ export const SkissCanvas = forwardRef<SkissCanvasHandtag, SkissCanvasProps>(func
       const dx = p.x - d.start.x;
       const dy = p.y - d.start.y;
       if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; // ett klick är inget drag
-      onÄndra(flyttaISkiss(d.utgång, d.ids, dx, dy), d.nyckel);
+      // Skift: släpp rutnätet och fäst där närmaste koppling blir rak.
+      if (e.shiftKey) {
+        const rak = rakFlytt(d.visad, d.ids, dx, dy);
+        onÄndra(flyttaISkiss(d.utgång, d.ids, rak.dx, rak.dy, true), d.nyckel);
+      } else onÄndra(flyttaISkiss(d.utgång, d.ids, dx, dy), d.nyckel);
     } else if (d.typ === "storlek") {
       onÄndra(ändraStorlek(d.utgång, d.id, d.b + p.x - d.start.x, d.h + p.y - d.start.y), d.nyckel);
     } else if (d.typ === "koppla") {
