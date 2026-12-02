@@ -494,14 +494,24 @@ export function medföljande(skiss: Systemskiss, ids: Iterable<string>): Set<str
 }
 
 /**
- * Flyttar objekt och zoner (dx, dy) från sina lägen i `utgång`. Lägena fäster
- * mot rutnätet; `fritt` släpper det (hela enheter) – för draget som rätar upp
- * en koppling, där det raka läget sällan ligger på rutnätet.
+ * Flyttar objekt och zoner (dx, dy) från sina lägen i `utgång`. Det FÖRSTA i
+ * `ids` – det man tog tag i – fäster mot rutnätet, och allt annat som följer
+ * med flyttas exakt lika långt. Fäste varje del för sig gled de isär: en zon
+ * som drogs en bit lade sina rutor på närmaste rutnätslinje var för sig, och
+ * kopplingar som stått raka fick knäckar. `fritt` släpper rutnätet (hela
+ * enheter) – för draget som rätar upp en koppling, där det raka läget sällan
+ * ligger på rutnätet.
  */
 export function flyttaISkiss(utgång: Systemskiss, ids: ReadonlySet<string>, dx: number, dy: number, fritt = false): Systemskiss {
   const till = fritt ? Math.round : fäst;
+  const första = ids.values().next().value;
+  const delar: { id: string; x: number; y: number }[] = [...utgång.objekt, ...utgång.zoner];
+  const ankare = delar.find((v) => v.id === första) ?? delar.find((v) => ids.has(v.id));
+  if (!ankare) return utgång;
+  const fx = till(ankare.x + dx) - ankare.x;
+  const fy = till(ankare.y + dy) - ankare.y;
   const flytt = <T extends { id: string; x: number; y: number }>(v: T): T =>
-    ids.has(v.id) ? { ...v, x: till(v.x + dx), y: till(v.y + dy) } : v;
+    ids.has(v.id) ? { ...v, x: v.x + fx, y: v.y + fy } : v;
   return { ...utgång, objekt: utgång.objekt.map(flytt), zoner: utgång.zoner.map(flytt) };
 }
 
