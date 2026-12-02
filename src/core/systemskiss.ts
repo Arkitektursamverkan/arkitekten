@@ -493,10 +493,15 @@ export function medföljande(skiss: Systemskiss, ids: Iterable<string>): Set<str
   return ut;
 }
 
-/** Flyttar objekt och zoner (dx, dy) från sina lägen i `utgång`. */
-export function flyttaISkiss(utgång: Systemskiss, ids: ReadonlySet<string>, dx: number, dy: number): Systemskiss {
+/**
+ * Flyttar objekt och zoner (dx, dy) från sina lägen i `utgång`. Lägena fäster
+ * mot rutnätet; `fritt` släpper det (hela enheter) – för draget som rätar upp
+ * en koppling, där det raka läget sällan ligger på rutnätet.
+ */
+export function flyttaISkiss(utgång: Systemskiss, ids: ReadonlySet<string>, dx: number, dy: number, fritt = false): Systemskiss {
+  const till = fritt ? Math.round : fäst;
   const flytt = <T extends { id: string; x: number; y: number }>(v: T): T =>
-    ids.has(v.id) ? { ...v, x: fäst(v.x + dx), y: fäst(v.y + dy) } : v;
+    ids.has(v.id) ? { ...v, x: till(v.x + dx), y: till(v.y + dy) } : v;
   return { ...utgång, objekt: utgång.objekt.map(flytt), zoner: utgång.zoner.map(flytt) };
 }
 

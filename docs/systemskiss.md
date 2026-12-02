@@ -23,6 +23,8 @@ menyn till vänster – den hör inte till processerna.
   tryck *Koppla* och klicka på först det ena och sedan det andra. En koppling
   kan få etikett (t.ex. `HTTPS 443`), pil åt ett håll, båda eller ingen, och
   streckad linje.
+- **Räta upp en koppling**: håll **Skift** nedtryckt medan du drar en ruta.
+  Rutan släpper rutnätet och fäster där kopplingen till grannen blir rak.
 - Dra i hörnet på det markerade för att ändra storlek. Ctrl-klick markerar
   flera. Delete tar bort, Ctrl+Z ångrar, Ctrl+D duplicerar, Ctrl+S sparar.
 - Hjulet zoomar; ett drag på tom yta (eller med mitten-/högerknappen) flyttar
