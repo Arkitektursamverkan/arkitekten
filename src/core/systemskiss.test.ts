@@ -13,6 +13,7 @@ import {
   läggTillLager,
   läggTillObjekt,
   läggTillZon,
+  ändraObjekt,
   läsSkiss,
   medföljande,
   nySkiss,
@@ -344,5 +345,21 @@ describe("versionerna", () => {
     expect(läst.versioner).toHaveLength(1);
     expect(läst.versioner![0].innehåll.objekt[0].x).toBe(0);
     expect(läst.versioner![0].status).toBe("utkast");
+  });
+
+  it("REGRESSION: en zon som flyttas tar sina rutor med sig exakt – de fäster inte var för sig mot rutnätet", () => {
+    // Rutorna står utanför rutnätet (263 och 338) för att kopplingarna ska bli
+    // raka. Förut lade en zonflytt dem på närmaste rutnätslinje var för sig:
+    // avståndet mellan dem ändrades och kopplingarna fick knäckar.
+    let skiss = nySkiss("Prov");
+    const zon = läggTillZon(skiss, 300, 300);
+    const a = läggTillObjekt(zon.skiss, "tjanst", 300, 300);
+    const b = läggTillObjekt(a.skiss, "tjanst", 300, 380);
+    skiss = ändraObjekt(ändraObjekt(b.skiss, a.id, { y: 263 }), b.id, { y: 338 });
+    const flyttad = flyttaISkiss(skiss, medföljande(skiss, [zon.id]), 0, 68);
+    const y = (id: string) => flyttad.objekt.find((o) => o.id === id)!.y;
+    expect(flyttad.zoner[0].y % 10).toBe(0);
+    expect(y(b.id) - y(a.id)).toBe(75);
+    expect(y(a.id) - 263).toBe(flyttad.zoner[0].y - skiss.zoner[0].y);
   });
 });
