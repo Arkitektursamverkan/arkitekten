@@ -14,9 +14,14 @@
  */
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { AppShell } from "./AppShell";
 import { användTestärendetyper, återställÄrendetyper } from "@/core/test-arendetyper";
+
+// Att öppna en process laddar redigeraren i ett eget stycke kod. På en långsam
+// byggmaskin tar det ibland mer än den sekund waitFor väntar som förval – CI
+// föll på main 2026-12-02 efter 1,1 s. Väntan kostar inget när det går fort.
+configure({ asyncUtilTimeout: 5000 });
 
 const FLÖDEN = [
   {
