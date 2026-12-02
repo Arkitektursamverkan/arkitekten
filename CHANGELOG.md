@@ -7,6 +7,8 @@ funktioner, en ny korrigering för rättelser.
 
 ## Ej släppt
 
+## 0.29.0 – 2026-12-02
+
 - **Systemskiss: det som flyttas tillsammans behåller sina inbördes lägen.** När en zon med innehåll, eller flera markerade rutor, drogs fäste varje del för sig mot rutnätet. Rutor som stod utanför rutnätet för att en koppling skulle bli rak gled då några pixlar isär, och kopplingarna fick knäckar. Nu fäster det man tog tag i mot rutnätet, och resten följer med exakt lika långt.
 - **Systemskiss: Skift + drag rätar upp kopplingen.** Håll Skift nedtryckt medan du drar en ruta (eller en zon med sitt innehåll): rutan släpper rutnätet och fäster i det läge där närmaste koppling till något som står still blir rak – i höjdled för en vågrät koppling, i sidled för en lodrät. Utan Skift fäster rutan mot rutnätet som förut, och där hamnade portarna sällan mitt för varandra, eftersom en rutas höjd växer med texten och flera kopplingar delar på sidan.
 
