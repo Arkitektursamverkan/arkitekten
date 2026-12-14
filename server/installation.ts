@@ -122,6 +122,25 @@ async function anrop(k: EaKonfig, väg: string, init: RequestInit = {}): Promise
 
 export const hämtaInstallation = (k: EaKonfig) => anrop(k, "/installation");
 
+/**
+ * Är gästkontot inbjudet i portalen (Användare → Bjud in externt konto)?
+ * Samma lista gäller då i hela installationen. Kastar när portalen inte
+ * svarar eller saknar vägen (äldre portal) – anroparen räknar det som nej.
+ */
+export async function gästInbjuden(k: EaKonfig, oid: string, epost: string[]): Promise<boolean> {
+  const fråga = new URLSearchParams({ oid });
+  for (const e of epost.slice(0, 8)) fråga.append("email", e);
+  const f = k.fetch ?? fetch;
+  const res = await f(`${k.url}/installation/external-account?${fråga}`, {
+    headers: { "x-api-key": k.nyckel },
+    redirect: "error",
+    signal: AbortSignal.timeout(ANROP_MS),
+  });
+  if (!res.ok) throw new Error(`portalen svarade ${res.status} på frågan om gästkontot`);
+  const svar = (await res.json()) as { allowed?: unknown };
+  return svar.allowed === true;
+}
+
 export const anmälAdress = (k: EaKonfig, url: string) =>
   anrop(k, "/installation/arkitekten", { method: "PUT", body: JSON.stringify({ url }) });
 
