@@ -16,7 +16,9 @@ import {
   MAX_GRUPPER,
   entraGrupper,
   gruppurval,
+  gästensEpost,
 } from "./auth";
+import { gästInbjuden } from "./installation";
 
 const k: EntraKonfig = {
   läge: "entra",
@@ -137,6 +139,80 @@ describe("hela kodflödet", () => {
     await expect(
       avslutaInloggning(k, HEMLIG, undefined, new URLSearchParams({ state, code: "k" }), hämta, nu),
     ).rejects.toThrow(/för lång tid/);
+  });
+});
+
+describe("inbjudna gäster (B2B)", () => {
+  const GÄST = { idp: "https://sts.windows.net/annan-tenant/", oid: "gast-oid", email: "Konsult@Partner.se", preferred_username: "konsult@partner.se", name: "Extern Konsult" };
+
+  /** Kör inloggningen till slut med de anspråken i id-token. */
+  async function logga(konfig: EntraKonfig, anspråk: object, ärInbjuden?: (oid: string, epost: string[]) => Promise<boolean>) {
+    const start = påbörjaInloggning(konfig, HEMLIG, "/", nu);
+    const url = new URL(start.url);
+    const hämta = (async () =>
+      new Response(JSON.stringify({ id_token: jwt(giltig({ nonce: url.searchParams.get("nonce"), ...anspråk })) }), { status: 200 })) as unknown as typeof fetch;
+    const fråga = new URLSearchParams({ state: url.searchParams.get("state")!, code: "k" });
+    return avslutaInloggning(konfig, HEMLIG, start.kaka.split(";")[0], fråga, hämta, nu, ärInbjuden);
+  }
+
+  it("en gäst som inte är inbjuden avvisas – utan portal, när portalen säger nej och när den inte svarar", async () => {
+    await expect(logga(k, GÄST)).rejects.toThrow(/inte inbjudet/);
+    await expect(logga(k, GÄST, async () => false)).rejects.toThrow(/inte inbjudet/);
+    await expect(logga(k, GÄST, async () => { throw new Error("portalen svarar inte"); })).rejects.toThrow(/inte inbjudet/);
+  });
+
+  it("en gäst som portalen har bjudit in loggas in som vanlig användare", async () => {
+    const frågor: unknown[] = [];
+    const ut = await logga(k, GÄST, async (oid, epost) => {
+      frågor.push([oid, epost]);
+      return true;
+    });
+    expect(ut.användare).toMatchObject({ id: "gast-oid", namn: "Extern Konsult", roller: ["user"] });
+    // Portalen får kontots id och adresser – adressen gästen bjöds in med först.
+    expect(frågor).toEqual([["gast-oid", ["konsult@partner.se"]]]);
+  });
+
+  it("portalen tillfrågas aldrig om en medlem, och inte förrän token är godkänd i övrigt", async () => {
+    let frågad = 0;
+    const fråga = async () => (frågad++, true);
+    expect((await logga(k, {}, fråga)).användare.id).toBe("oid-1");
+    await expect(logga(k, { ...GÄST, aud: "en-annan-app" }, fråga)).rejects.toThrow(/annan app/);
+    await expect(logga(k, { ...GÄST, nonce: "fel" }, fråga)).rejects.toThrow(/hör inte till/);
+    expect(frågad).toBe(0);
+  });
+
+  it("utan portal: ENTRA_GASTER pekar ut gästerna, med objekt-id eller e-post", async () => {
+    const miljö = { ENTRA_TENANT_ID: "t1", ENTRA_CLIENT_ID: "c1", ENTRA_CLIENT_SECRET: "s", ARK_BAS_URL: "https://arkitekten.example.org" };
+    const med = (lista: string) => authKonfigUrMiljö({ ...miljö, ENTRA_GASTER: lista }) as EntraKonfig;
+    expect((await logga(med("Konsult@partner.se"), GÄST)).användare.id).toBe("gast-oid");
+    expect((await logga(med("nagon@annan.se, GAST-OID"), GÄST)).användare.id).toBe("gast-oid");
+    await expect(logga(med("nagon@annan.se"), GÄST)).rejects.toThrow(/inte inbjudet/);
+    await expect(logga(med(""), GÄST)).rejects.toThrow(/inte inbjudet/);
+  });
+
+  it("gästens adresser: e-post först, aldrig #EXT#-namnet", () => {
+    expect(gästensEpost({ email: "A@partner.se", preferred_username: "b@partner.se" })).toEqual(["a@partner.se", "b@partner.se"]);
+    expect(gästensEpost({ preferred_username: "a_partner.se#EXT#@org.onmicrosoft.com" })).toEqual([]);
+    expect(gästensEpost({})).toEqual([]);
+  });
+
+  it("frågan till portalen: nyckeln i huvudet, id och adresser i frågan, bara allowed:true är ja", async () => {
+    const anrop: { url: string; nyckel: string | null }[] = [];
+    const portal = (svar: unknown, status = 200) =>
+      (async (url: string, init: RequestInit) => {
+        anrop.push({ url, nyckel: new Headers(init.headers).get("x-api-key") });
+        return new Response(JSON.stringify(svar), { status });
+      }) as unknown as typeof fetch;
+    const ea = (f: typeof fetch) => ({ url: "http://portal/api/v1", nyckel: "nyckel", fetch: f });
+    expect(await gästInbjuden(ea(portal({ allowed: true })), "gast-oid", ["a@partner.se", "b@partner.se"])).toBe(true);
+    expect(anrop[0]).toEqual({
+      url: "http://portal/api/v1/installation/external-account?oid=gast-oid&email=a%40partner.se&email=b%40partner.se",
+      nyckel: "nyckel",
+    });
+    expect(await gästInbjuden(ea(portal({ allowed: false })), "x", [])).toBe(false);
+    expect(await gästInbjuden(ea(portal({ allowed: "true" })), "x", [])).toBe(false);
+    // En äldre portal saknar vägen: det är ett fel, och inloggningen räknar det som nej.
+    await expect(gästInbjuden(ea(portal({ detail: "Not Found" }, 404)), "x", [])).rejects.toThrow(/404/);
   });
 });
 

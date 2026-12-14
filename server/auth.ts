@@ -41,9 +41,21 @@ export interface EntraKonfig {
    * kan i vissa tenanter ändras av användaren eller återanvändas.
    */
   adminKonton: string[];
-  /** Släpp in B2B-gäster (ENTRA_TILLAT_GASTER=1). Förval: nej. */
+  /** Släpp in ALLA B2B-gäster (ENTRA_TILLAT_GASTER=1). Förval: nej. */
   tillåtGäster?: boolean;
+  /**
+   * Inbjudna gäster (ENTRA_GASTER): objekt-id eller e-post. För en
+   * installation utan portal – med portalen kopplad är det portalens lista
+   * (Användare → Bjud in externt konto) som gäller, se `ÄrInbjuden`.
+   */
+  gäster?: string[];
 }
+
+/**
+ * Frågan om en gäst är inbjuden, ställd till den som håller listan
+ * (portalen). Ett fel räknas som nej – en gäst släpps aldrig in på chans.
+ */
+export type ÄrInbjuden = (oid: string, epost: string[]) => Promise<boolean>;
 
 export type AuthKonfig =
   | EntraKonfig
@@ -101,6 +113,7 @@ export function authKonfigUrMiljö(env: NodeJS.ProcessEnv = process.env): AuthKo
       adminKonton: lista(env.ARK_ADMINS || env.BOOTSTRAP_ADMIN_EMAILS),
       // B2B-gäster (konton från en annan tenant) släpps bara in när det sagts uttryckligen.
       tillåtGäster: /^(1|true|ja|on)$/i.test(env.ENTRA_TILLAT_GASTER?.trim() ?? ""),
+      gäster: lista(env.ENTRA_GASTER),
     };
   }
   return { läge: "öppen" };
@@ -350,6 +363,26 @@ export function ärGäst(k: Pick<EntraKonfig, "tenantId">, c: IdClaims): boolean
   return false;
 }
 
+/**
+ * Adresserna en gästs id-token ger för kontot, den mest talande först. Inget
+ * anspråk finns alltid: `email` är adressen gästen bjöds in med, och
+ * `preferred_username` inloggningsnamnet hemma. Gästens namn i den här
+ * tenanten (`…#EXT#@…`) är ingen adress någon skriver in, och hoppas över.
+ */
+export function gästensEpost(c: IdClaims): string[] {
+  const ut: string[] = [];
+  for (const rå of [c.email, c.preferred_username]) {
+    if (typeof rå !== "string") continue;
+    const v = rå.trim().toLowerCase();
+    if (!v.includes("@") || /#ext#/.test(v) || ut.includes(v)) continue;
+    ut.push(v);
+  }
+  return ut;
+}
+
+/** Gästinloggningens besked – inloggningssidan känner igen det (koden `gast`). */
+export const GÄST_INTE_INBJUDEN = "Gästkontot (B2B) är inte inbjudet till den här installationen.";
+
 /** Läser nyttolasten ur en JWT utan att pröva signaturen (se modulkommentaren). */
 export function jwtNyttolast(jwt: string): IdClaims {
   const del = jwt.split(".")[1];
@@ -366,6 +399,8 @@ export function användareUrIdToken(
   c: IdClaims,
   nonce: string,
   nu = Date.now(),
+  /** Gästen är inbjuden (prövat av `avslutaInloggning`). */
+  inbjuden = false,
 ): Användare {
   const sek = Math.floor(nu / 1000);
   const marginal = 300;
@@ -376,10 +411,11 @@ export function användareUrIdToken(
   if (typeof c.nbf === "number" && c.nbf - marginal > sek) throw new Error("Id-token gäller inte än.");
   if (!c.nonce || c.nonce !== nonce) throw new Error("Id-token hör inte till den här inloggningen.");
   if (!c.oid) throw new Error("Id-token saknar konto-id (oid).");
-  // REGRESSION: en inbjuden gäst ur en annan organisation loggades in som
-  // vilken användare som helst. Gäster släpps bara in med ENTRA_TILLAT_GASTER=1.
-  if (!k.tillåtGäster && ärGäst(k, c))
-    throw new Error("Gästkonton (B2B) kan inte logga in i den här installationen.");
+  // REGRESSION: en gäst ur en annan organisation loggades in som vilken
+  // användare som helst. En gäst släpps bara in när just det kontot är
+  // inbjudet (portalens lista eller ENTRA_GASTER) – eller alla gäster med
+  // ENTRA_TILLAT_GASTER=1.
+  if (!k.tillåtGäster && !inbjuden && ärGäst(k, c)) throw new Error(GÄST_INTE_INBJUDEN);
   const epost = (c.preferred_username || c.email || "").trim();
   return {
     id: c.oid,
@@ -455,6 +491,7 @@ export async function avslutaInloggning(
   fråga: URLSearchParams,
   hämta: typeof fetch = fetch,
   nu = Date.now(),
+  ärInbjuden?: ÄrInbjuden,
 ): Promise<{ användare: Användare; tillbaka: string }> {
   const fel = fråga.get("error");
   if (fel) throw new Error(`Entra svarade: ${fråga.get("error_description") || fel}`);
@@ -483,10 +520,20 @@ export async function avslutaInloggning(
   const kropp = (await svar.json().catch(() => ({}))) as { id_token?: string; error_description?: string };
   if (!svar.ok || !kropp.id_token)
     throw new Error(`Kunde inte hämta token: ${kropp.error_description ?? svar.status}`);
-  return {
-    användare: användareUrIdToken(k, jwtNyttolast(kropp.id_token), färd.nonce, nu),
-    tillbaka: färd.tillbaka,
-  };
+  const anspråk = jwtNyttolast(kropp.id_token);
+  try {
+    return { användare: användareUrIdToken(k, anspråk, färd.nonce, nu), tillbaka: färd.tillbaka };
+  } catch (fel) {
+    // Gästprövningen är den sista: hit kommer bara en gäst vars token i
+    // övrigt är godkänd. Först då ställs frågan om kontot är inbjudet.
+    if (!(fel instanceof Error) || fel.message !== GÄST_INTE_INBJUDEN || !anspråk.oid) throw fel;
+    const epost = gästensEpost(anspråk);
+    const inbjuden =
+      [anspråk.oid, ...epost].some((x) => (k.gäster ?? []).includes(x.toLowerCase())) ||
+      (ärInbjuden ? await ärInbjuden(anspråk.oid, epost).catch(() => false) : false);
+    if (!inbjuden) throw fel;
+    return { användare: användareUrIdToken(k, anspråk, färd.nonce, nu, true), tillbaka: färd.tillbaka };
+  }
 }
 
 /** Entras utloggning – avslutar också kontots session hos Microsoft. */

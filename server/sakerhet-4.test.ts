@@ -14,7 +14,8 @@ import path from "node:path";
 import { skapaBrygga, type AiModuler } from "./brygga";
 import { skapaServer } from "./arkitekten.mjs";
 import { installningarUrMiljö } from "./installningar";
-import { SESSION_KAKA, SESSION_SEKUNDER, användareUrIdToken, authKonfigUrMiljö, kaka, skapaSession, ärGäst, type EntraKonfig } from "./auth";
+import { GÄST_INTE_INBJUDEN, SESSION_KAKA, SESSION_SEKUNDER, användareUrIdToken, authKonfigUrMiljö, kaka, skapaSession, ärGäst, type EntraKonfig } from "./auth";
+import { inloggningsfelKod, inloggningsfelText } from "../src/core/inloggningsfel";
 import { Kontolager } from "./konton";
 
 const MILJÖ = { ...process.env };
@@ -356,11 +357,13 @@ describe("Entra", () => {
     ];
     for (const g of gäster) {
       expect(ärGäst(k, claims(g))).toBe(true);
-      expect(() => användareUrIdToken(k, claims(g), "n", nu)).toThrow(/Gästkonton/);
+      expect(() => användareUrIdToken(k, claims(g), "n", nu)).toThrow(/Gästkontot/);
     }
     // En medlem: idp saknas eller är tenantens egen.
     expect(ärGäst(k, claims())).toBe(false);
     expect(ärGäst(k, claims({ idp: "https://sts.windows.net/tenant-1/", acct: 0 }))).toBe(false);
+    expect(inloggningsfelKod(GÄST_INTE_INBJUDEN)).toBe("gast");
+    expect(inloggningsfelText("gast")).toMatch(/Bjud in externt konto/);
     // Med ENTRA_TILLAT_GASTER=1 släpps de in.
     const tillåt = { ...k, tillåtGäster: true };
     expect(användareUrIdToken(tillåt, claims({ idp: "live.com" }), "n", nu).id).toBeTruthy();

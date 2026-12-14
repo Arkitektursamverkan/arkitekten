@@ -7,6 +7,8 @@ funktioner, en ny korrigering för rättelser.
 
 ## Ej släppt
 
+- **Inbjudna gäster kan logga in.** En gäst (B2B) i Entra ID släpps in när kontot är inbjudet i portalen under *Användare → Bjud in externt konto* – samma lista gäller då i portalen och i Arkitekten. Kräver en portal som har den funktionen. Utan portal pekas gästerna ut med den nya inställningen `ENTRA_GASTER` (objekt-id eller e-post). Övriga gäster avvisas som förut, och `ENTRA_TILLAT_GASTER=1` släpper fortfarande in alla. En gäst som avvisas får nu veta varför på inloggningssidan.
+
 ## 0.29.0 – 2026-12-02
 
 - **Systemskiss: det som flyttas tillsammans behåller sina inbördes lägen.** När en zon med innehåll, eller flera markerade rutor, drogs fäste varje del för sig mot rutnätet. Rutor som stod utanför rutnätet för att en koppling skulle bli rak gled då några pixlar isär, och kopplingarna fick knäckar. Nu fäster det man tog tag i mot rutnätet, och resten följer med exakt lika långt.

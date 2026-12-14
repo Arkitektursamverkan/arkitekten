@@ -173,7 +173,10 @@ Två vägar:
    # annan. E-post (preferred_username/email) matchar också.
    # Utan ARK_ADMINS används BOOTSTRAP_ADMIN_EMAILS (samma lista som portalen).
    ARK_ADMINS=<objekt-id>
-   # Valfritt: släpp in B2B-gäster (konton ur andra tenanter). Förval: nej.
+   # Valfritt: gäster (B2B, konton ur andra tenanter). Förval: bara de som är
+   # inbjudna i portalen. Utan portal pekas de ut här (objekt-id eller e-post):
+   # ENTRA_GASTER=11111111-2222-3333-4444-555555555555,konsult@partner.se
+   # Eller släpp in alla gäster i tenanten:
    # ENTRA_TILLAT_GASTER=1
    # Valfritt: andra rollvärden som ger admin (förval Arkitekten.Admin,Admin).
    # ENTRA_ADMIN_ROLLER=Arkitekten.Admin
@@ -193,11 +196,23 @@ Två vägar:
   Microsoft), och ett konto som spärras i Entra släpps senast när kakan gått
   ut. Därför hålls livslängden kort. (Lokala konton har sessionsversionen
   ovan.)
-- **B2B-gäster avvisas.** Ett konto räknas som gäst när id-token har ett
-  `idp` som inte är tenantens egen utfärdare, `acct` = 1 (valfritt anspråk),
-  ett `tid` som inte är `ENTRA_TENANT_ID` eller ett användarnamn med `#EXT#`.
-  Flera anspråk prövas, eftersom inget av dem alltid finns. Ska gäster släppas
-  in: `ENTRA_TILLAT_GASTER=1`.
+- **B2B-gäster släpps bara in när kontot är inbjudet.** Ett konto räknas som
+  gäst när id-token har ett `idp` som inte är tenantens egen utfärdare,
+  `acct` = 1 (valfritt anspråk), ett `tid` som inte är `ENTRA_TENANT_ID` eller
+  ett användarnamn med `#EXT#`. Flera anspråk prövas, eftersom inget av dem
+  alltid finns. En gäst kommer in på ett av tre sätt:
+  - **Portalen är kopplad** (`EA_API_KEY`): kontot är inbjudet i portalen
+    under *Användare → Bjud in externt konto*. Arkitekten frågar portalen vid
+    varje gästinloggning, så samma lista gäller i hela installationen. Svarar
+    portalen inte avvisas gästen. Kräver en portal med vägen
+    `/installation/external-account`.
+  - **Utan portal:** `ENTRA_GASTER` – en lista med gästernas objekt-id
+    (rekommenderas) eller e-postadresser, åtskilda med komma.
+  - **Alla gäster i tenanten:** `ENTRA_TILLAT_GASTER=1`.
+
+  En gäst som avvisas får beskedet *Gästkontot är inte inbjudet* på
+  inloggningssidan, och loggen säger
+  `Inloggningen misslyckades: Gästkontot (B2B) är inte inbjudet …`.
 
 **Viktigt:** när inloggningen är påslagen kräver varje `/__ark/*`-anrop
 inloggning, och appen måste då nås på `ARK_BAS_URL`, eftersom kakan och

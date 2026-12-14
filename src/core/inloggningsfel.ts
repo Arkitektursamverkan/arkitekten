@@ -18,6 +18,7 @@ const TEXTER = {
   entra: "Entra ID avbröt inloggningen.",
   token: "Inloggningen kunde inte slutföras (token).",
   konto: "Kontot kunde inte läsas ur inloggningen.",
+  gast: "Gästkontot är inte inbjudet. En administratör bjuder in det i portalen under Användare → Bjud in externt konto.",
   misslyckades: "Inloggningen misslyckades. Försök igen, eller kontakta administratören.",
 } as const;
 
@@ -29,6 +30,7 @@ const AADSTS = /\bAADSTS\d{4,8}\b/;
 export function inloggningsfelKod(meddelande: string): string {
   const aadsts = AADSTS.exec(meddelande)?.[0];
   if (aadsts) return aadsts;
+  if (/^Gästkontot/.test(meddelande)) return "gast";
   if (/för lång tid/.test(meddelande)) return "tid";
   if (/webbläsaren/.test(meddelande)) return "webblasare";
   if (/^Entra svarade|ingen kod/.test(meddelande)) return "entra";

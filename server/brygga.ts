@@ -96,7 +96,7 @@ import { ALLMÄNT_FEL, Användarfel, Kroppsfel } from "./fel";
 import { exempelpaket, importera } from "./innehallspaket.mjs";
 import { organisation, organisationUrMiljö, sättOrganisation } from "../src/core/organisation";
 import { skapaUtseende, type UtseendeKälla } from "./utseende";
-import { skapaPortalWebb, type PortalWebb } from "./installation";
+import { gästInbjuden, skapaPortalWebb, type PortalWebb } from "./installation";
 import { MAX_MALL, bmtMallInfo, läsBmtMall, sparaBmtMall, taBortBmtMall } from "./bmt-mall";
 import {
   ärAdmin,
@@ -791,7 +791,16 @@ export function skapaBrygga(o: BryggOptioner): Hanterare {
             }
             try {
               const fråga = new URL(req.url ?? "", "http://x").searchParams;
-              const inloggning = await avslutaInloggning(auth, hemlighet, req.headers.cookie, fråga);
+              // En gäst (B2B) släpps bara in när kontot är inbjudet i portalen.
+              const ea = eaKonfigUrMiljö();
+              const ärInbjuden = ea
+                ? (oid: string, epost: string[]) =>
+                    gästInbjuden(ea, oid, epost).catch((e) => {
+                      log.warn(`  [ark] Kunde inte fråga portalen om gästkontot: ${e instanceof Error ? e.message : e}`);
+                      return false;
+                    })
+                : undefined;
+              const inloggning = await avslutaInloggning(auth, hemlighet, req.headers.cookie, fråga, fetch, Date.now(), ärInbjuden);
               const { tillbaka } = inloggning;
               // Grupperna som ger något här går före i sessionens begränsade plats.
               const klassning = läsKlassningsinställningFil(o.stilarDir);
